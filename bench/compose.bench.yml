@@ -1,0 +1,43 @@
+# The benchmark stack: the production images under fixed CPU and memory limits, on their own
+# ports and in their own project ("episodic-bench"), so a run never touches your dev data.
+# `pnpm bench` starts it; use with deploy/compose/docker-compose.yml:
+#   docker compose -p episodic-bench -f deploy/compose/docker-compose.yml -f bench/compose.bench.yml …
+# Memory limits are the Helm chart's. One replica each, so numbers are per replica.
+x-limits: &service-limits
+  mem_limit: 320m
+  cpus: 1
+
+services:
+  postgres:
+    ports: !override []
+    mem_limit: 768m
+    cpus: 2
+  redis:
+    ports: !override []
+    mem_limit: 256m
+    cpus: 1
+  identity: { <<: *service-limits }
+  catalog:
+    <<: *service-limits
+    environment: { CACHE_ENABLED: "${BENCH_CACHE:-true}" }
+  journal: { <<: *service-limits }
+  discussion: { <<: *service-limits }
+  insight: { <<: *service-limits }
+  catalog-worker: { <<: *service-limits }
+  insight-worker: { <<: *service-limits }
+  gateway:
+    ports: !override ["127.0.0.1:14000:4000"]
+    environment: { ALLOWED_ORIGINS: "http://localhost:13000" }
+    mem_limit: 384m
+    cpus: 1
+  web:
+    ports: !override ["127.0.0.1:13000:3000"]
+    mem_limit: 512m
+    cpus: 1
+  prometheus:
+    profiles: [app]
+    ports: !override ["127.0.0.1:19091:9090"]
+    volumes: !override
+      # Written by bench/src/stack.ts: the normal config, scraping every 5 s instead of 15.
+      - ../../bench/results/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus

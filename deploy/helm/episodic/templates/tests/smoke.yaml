@@ -1,0 +1,40 @@
+{{- $ctx := dict "root" . "component" "smoke-test" }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "episodic.name" $ctx }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext: {{- include "episodic.podSecurityContext" . | nindent 4 }}
+  containers:
+    - name: smoke
+      image: {{ include "episodic.image" (dict "root" . "image" "gateway") }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command: [/nodejs/bin/node]
+      env:
+        - name: TARGETS
+          value: {{ range $name, $svc := .Values.services }}{{ printf "%s=http://%s:%v," $name (include "episodic.name" (dict "root" $ "component" $name)) $svc.port }}{{ end }}
+      # Every service is ready, and the home page renders with nothing degraded.
+      args:
+        - --input-type=module
+        - -e
+        - |
+          const targets = process.env.TARGETS.split(',').filter(Boolean).map((t) => t.split('='));
+          let failed = 0;
+          for (const [name, url] of targets) {
+            const res = await fetch(`${url}/readyz`).catch((e) => ({ ok: false, status: String(e) }));
+            console.log(`${res.ok ? 'ok  ' : 'FAIL'} ${name} /readyz ${res.status}`);
+            if (!res.ok) failed++;
+          }
+          const gateway = Object.fromEntries(targets).gateway;
+          const home = await fetch(`${gateway}/v1/pages/home`);
+          const body = await home.json().catch(() => ({}));
+          const ok = home.ok && Array.isArray(body.degraded) && body.degraded.length === 0;
+          console.log(`${ok ? 'ok  ' : 'FAIL'} gateway /v1/pages/home ${home.status} degraded=${JSON.stringify(body.degraded)}`);
+          process.exit(failed || !ok ? 1 : 0);
+      securityContext: {{- include "episodic.containerSecurityContext" . | nindent 8 }}

@@ -1,0 +1,289 @@
+name: episodic
+
+# The whole app in containers: docker compose --profile app up -d --build
+# (For hot reload, run `pnpm dev:deps` for Postgres and Redis and `pnpm dev` on the host.)
+x-build: &build
+  context: ../..
+  dockerfile: deploy/docker/Dockerfile.service
+
+x-service: &service
+  profiles: [app]
+  restart: unless-stopped
+  environment: &service-env
+    NODE_ENV: production
+    INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:-local-dev-internal-secret-change-me-0123456789}
+    REDIS_URL: redis://redis:6379
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Passed through only when set in your shell (an empty value would fail validation).
+    OTEL_EXPORTER_OTLP_ENDPOINT:
+  healthcheck:
+    # Distroless images have no shell or curl, so Node checks readiness.
+    test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:' + (process.env.HEALTH_PORT || process.env.PORT) + '/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+    start_period: 10s
+
+# Runs a service's migrations once, like the init container in Kubernetes. Migrations and workers
+# use the image their service builds: building one image twice at once makes Docker fail.
+x-migrate: &migrate
+  profiles: [app]
+  restart: "no"
+  command: ["src/migrate.ts"]
+  depends_on:
+    db-roles: { condition: service_completed_successfully }
+
+x-needs-data: &needs-data
+  postgres: { condition: service_healthy }
+  redis: { condition: service_healthy }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: episodic
+      POSTGRES_USER: episodic
+      POSTGRES_PASSWORD: episodic
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      # Over TCP: while a new database is being set up, Postgres answers only on its socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U episodic -d episodic"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Gives each service its database role and permissions. It runs every time (it is safe to repeat),
+  # so a database made by an older version gets new permissions too.
+  db-roles:
+    image: postgres:17-alpine
+    restart: "no"
+    environment: { PGPASSWORD: episodic, PGOPTIONS: "-c client_min_messages=warning" }
+    command: ["psql", "-h", "postgres", "-U", "episodic", "-d", "episodic", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/init.sql"]
+    volumes: ["./postgres-init.sql:/init.sql:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:6380:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # ---------- app profile: docker compose --profile app up -d --build ----------
+  identity-migrate:
+    <<: *migrate
+    image: episodic/identity:compose
+    pull_policy: never
+    environment: { DATABASE_URL: "postgres://identity:identity_dev@postgres:5432/episodic" }
+
+  identity:
+    <<: *service
+    image: episodic/identity:compose
+    build: { <<: *build, args: { SERVICE: identity } }
+    environment:
+      <<: *service-env
+      PORT: "4001"
+      DATABASE_URL: "postgres://identity:identity_dev@postgres:5432/episodic"
+    depends_on:
+      <<: *needs-data
+      identity-migrate: { condition: service_completed_successfully }
+
+  catalog-migrate:
+    <<: *migrate
+    image: episodic/catalog:compose
+    pull_policy: never
+    environment: { DATABASE_URL: "postgres://catalog:catalog_dev@postgres:5432/episodic" }
+
+  catalog:
+    <<: *service
+    image: episodic/catalog:compose
+    build: { <<: *build, args: { SERVICE: catalog } }
+    environment:
+      <<: *service-env
+      PORT: "4002"
+      DATABASE_URL: "postgres://catalog:catalog_dev@postgres:5432/episodic"
+    depends_on:
+      <<: *needs-data
+      catalog-migrate: { condition: service_completed_successfully }
+
+  journal-migrate:
+    <<: *migrate
+    image: episodic/journal:compose
+    pull_policy: never
+    environment: { DATABASE_URL: "postgres://journal:journal_dev@postgres:5432/episodic" }
+
+  journal:
+    <<: *service
+    image: episodic/journal:compose
+    build: { <<: *build, args: { SERVICE: journal } }
+    environment:
+      <<: *service-env
+      PORT: "4003"
+      DATABASE_URL: "postgres://journal:journal_dev@postgres:5432/episodic"
+    depends_on:
+      <<: *needs-data
+      journal-migrate: { condition: service_completed_successfully }
+
+  discussion-migrate:
+    <<: *migrate
+    image: episodic/discussion:compose
+    pull_policy: never
+    environment: { DATABASE_URL: "postgres://discussion:discussion_dev@postgres:5432/episodic" }
+
+  discussion:
+    <<: *service
+    image: episodic/discussion:compose
+    build: { <<: *build, args: { SERVICE: discussion } }
+    environment:
+      <<: *service-env
+      PORT: "4004"
+      DATABASE_URL: "postgres://discussion:discussion_dev@postgres:5432/episodic"
+    depends_on:
+      <<: *needs-data
+      discussion-migrate: { condition: service_completed_successfully }
+
+  insight-migrate:
+    <<: *migrate
+    image: episodic/insight:compose
+    pull_policy: never
+    environment: { DATABASE_URL: "postgres://insight:insight_dev@postgres:5432/episodic" }
+
+  insight:
+    <<: *service
+    image: episodic/insight:compose
+    build: { <<: *build, args: { SERVICE: insight } }
+    environment:
+      <<: *service-env
+      PORT: "4005"
+      DATABASE_URL: "postgres://insight:insight_dev@postgres:5432/episodic"
+      CATALOG_URL: http://catalog:4002
+      JOURNAL_URL: http://journal:4003
+      DISCUSSION_URL: http://discussion:4004
+    depends_on:
+      <<: *needs-data
+      insight-migrate: { condition: service_completed_successfully }
+
+  catalog-worker:
+    <<: *service
+    image: episodic/catalog:compose
+    pull_policy: never
+    command: ["src/worker.ts"]
+    environment:
+      <<: *service-env
+      PORT: "4002"
+      HEALTH_PORT: "4102"
+      DATABASE_URL: "postgres://catalog:catalog_dev@postgres:5432/episodic"
+    depends_on:
+      <<: *needs-data
+      catalog-migrate: { condition: service_completed_successfully }
+
+  insight-worker:
+    <<: *service
+    image: episodic/insight:compose
+    pull_policy: never
+    command: ["src/worker.ts"]
+    environment:
+      <<: *service-env
+      PORT: "4005"
+      HEALTH_PORT: "4105"
+      DATABASE_URL: "postgres://insight:insight_dev@postgres:5432/episodic"
+      CATALOG_URL: http://catalog:4002
+      JOURNAL_URL: http://journal:4003
+      DISCUSSION_URL: http://discussion:4004
+      AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-2}
+      # Claude writes overviews when this is set in your shell; otherwise the Preview writer does.
+      ANTHROPIC_API_KEY:
+    depends_on:
+      <<: *needs-data
+      insight-migrate: { condition: service_completed_successfully }
+
+  gateway:
+    <<: *service
+    image: episodic/gateway:compose
+    build: { <<: *build, args: { SERVICE: gateway } }
+    environment:
+      <<: *service-env
+      PORT: "4000"
+      IDENTITY_URL: http://identity:4001
+      CATALOG_URL: http://catalog:4002
+      JOURNAL_URL: http://journal:4003
+      DISCUSSION_URL: http://discussion:4004
+      INSIGHT_URL: http://insight:4005
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:4000
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on:
+      redis: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      catalog: { condition: service_healthy }
+      journal: { condition: service_healthy }
+      discussion: { condition: service_healthy }
+      insight: { condition: service_healthy }
+
+  web:
+    <<: *service
+    image: episodic/web:compose
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile.web }
+    environment:
+      NODE_ENV: production
+      GATEWAY_INTERNAL_URL: http://gateway:4000
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  # ---------- observability profile: docker compose --profile observability up -d ----------
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    # 9091 on the host: 9090 is commonly taken by another Prometheus.
+    ports: ["127.0.0.1:9091:9090"]
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/rules:/etc/prometheus/rules:ro
+      - promdata:/prometheus
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:12.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-episodic-local}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/overview.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports: ["127.0.0.1:3001:3000"]
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, tempo]
+
+  tempo:
+    profiles: [observability]
+    image: grafana/tempo:2.10.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    ports: ["127.0.0.1:3200:3200", "127.0.0.1:4318:4318"]
+    volumes:
+      - ../monitoring/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempodata:/var/tempo
+
+volumes:
+  pgdata:
+  redisdata:
+  promdata:
+  tempodata:

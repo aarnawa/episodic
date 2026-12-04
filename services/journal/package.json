@@ -1,0 +1,28 @@
+{
+  "name": "@episodic/journal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env --import @episodic/service-kit/tracing src/main.ts",
+    "start": "node --import @episodic/service-kit/tracing src/main.ts",
+    "migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
+    "db:generate": "drizzle-kit generate && node ../../scripts/patch-migrations.ts drizzle",
+    "openapi": "node ../../scripts/write-openapi.ts journal",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@episodic/contracts": "workspace:*",
+    "@episodic/events": "workspace:*",
+    "@episodic/service-kit": "workspace:*",
+    "zod": "^4.6.7",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@episodic/testkit": "workspace:*",
+    "@types/pg": "^8.15.0",
+    "drizzle-kit": "^0.31.11"
+  }
+}

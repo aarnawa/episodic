@@ -1,0 +1,11 @@
+# Added to kube-prometheus-stack when Tempo is installed (make cluster-up TEMPO=1).
+grafana:
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.monitoring:3200
+      jsonData:
+        tracesToMetrics: { datasourceUid: prometheus }
+        serviceMap: { datasourceUid: prometheus }

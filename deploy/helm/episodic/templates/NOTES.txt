@@ -1,0 +1,21 @@
+Episodic {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" in namespace {{ .Release.Namespace }}.
+
+Check it:   helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+Open it:    make open        (port-forwards the Gateway to http://localhost:8080)
+{{- $missing := list }}
+{{- if and .Values.gatewayApi.enabled (not (.Capabilities.APIVersions.Has "gateway.networking.k8s.io/v1/HTTPRoute")) }}{{ $missing = append $missing "Gateway API (no Gateway or HTTPRoute)" }}{{ end }}
+{{- if not (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/ServiceMonitor") }}{{ $missing = append $missing "Prometheus operator (no ServiceMonitors or alert rules)" }}{{ end }}
+{{- if not (.Capabilities.APIVersions.Has "keda.sh/v1alpha1/ScaledObject") }}{{ $missing = append $missing "KEDA (insight-worker runs a fixed replica count)" }}{{ end }}
+{{- if $missing }}
+
+Skipped because the cluster lacks the add-on (make cluster-up installs them):
+{{- range $missing }}
+  - {{ . }}
+{{- end }}
+{{- end }}
+
+{{- if not (lookup "v1" "Secret" .Release.Namespace .Values.ai.existingSecret) }}
+
+AI overviews use the free "Preview" writer: no secret "{{ .Values.ai.existingSecret }}" was found.
+For Claude overviews:  make ai-secret   (reads ANTHROPIC_API_KEY from your shell)
+{{- end }}

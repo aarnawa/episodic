@@ -1,0 +1,80 @@
+{
+  "at": "2026-12-03T12:01:30.463Z",
+  "runs": 3,
+  "budgets": {
+    "performance": {
+      "min": 0.9,
+      "label": "Performance score"
+    },
+    "accessibility": {
+      "min": 1,
+      "label": "Accessibility score"
+    },
+    "bestPractices": {
+      "min": 0.95,
+      "label": "Best practices score"
+    },
+    "lcp": {
+      "max": 2500,
+      "label": "Largest content painted (ms)"
+    },
+    "cls": {
+      "max": 0.1,
+      "label": "Layout shift"
+    },
+    "tbt": {
+      "max": 200,
+      "label": "Main thread blocked (ms)"
+    },
+    "scriptKiB": {
+      "max": 200,
+      "label": "JavaScript (KiB)"
+    },
+    "totalKiB": {
+      "max": 500,
+      "label": "Everything (KiB)"
+    }
+  },
+  "pages": {
+    "home": {
+      "performance": 0.99,
+      "accessibility": 1,
+      "bestPractices": 1,
+      "lcp": 1528,
+      "cls": 0.001,
+      "tbt": 67,
+      "scriptKiB": 149,
+      "totalKiB": 287
+    },
+    "show": {
+      "performance": 0.99,
+      "accessibility": 1,
+      "bestPractices": 1,
+      "lcp": 1591,
+      "cls": 0.001,
+      "tbt": 46,
+      "scriptKiB": 155,
+      "totalKiB": 318
+    },
+    "episode, face down": {
+      "performance": 0.99,
+      "accessibility": 1,
+      "bestPractices": 1,
+      "lcp": 1548,
+      "cls": 0.001,
+      "tbt": 35,
+      "scriptKiB": 157,
+      "totalKiB": 290
+    },
+    "episode, face up": {
+      "performance": 0.99,
+      "accessibility": 1,
+      "bestPractices": 1,
+      "lcp": 1560,
+      "cls": 0,
+      "tbt": 39,
+      "scriptKiB": 157,
+      "totalKiB": 295
+    }
+  }
+}

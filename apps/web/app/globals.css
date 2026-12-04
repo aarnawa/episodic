@@ -1,0 +1,517 @@
+@import 'tailwindcss';
+
+/*
+ * The Writers' Room Board. Index cards on a whiteboard: a cobalt bar, a cool pale ground, white
+ * cards whose header strip deepens with the community's rating. Red marks tonight, yellow marks
+ * new. Every state is also a mark (filled, outlined, hatched, struck), never colour alone.
+ */
+:root {
+  color-scheme: light dark;
+
+  --ground: light-dark(#f1f4f3, #0e141f);
+  --card: light-dark(#ffffff, #19212f);
+  --tint: light-dark(#e6ecf5, #222d40);
+  --ink: light-dark(#1b1d22, #eef2f8);
+  --ink-soft: light-dark(#48505e, #aab6c9);
+  --line: light-dark(#d3dae4, #303c52);
+  --line-strong: light-dark(#7d899b, #73829b);
+
+  --blue: light-dark(#1f4fa0, #8fb4f5);
+  --blue-fill: light-dark(#1f4fa0, #2f62bd);
+  --blue-fill-hover: light-dark(#173e80, #3b70cf);
+  --bar: light-dark(#1f4fa0, #14305f);
+  --bar-deep: light-dark(#173e80, #0f2549);
+  --on-bar-soft: #d6e2f7;
+
+  --red: light-dark(#ac2f27, #ff9a90);
+  --red-fill: light-dark(#c0372e, #a93028);
+  --red-tint: light-dark(#fbe9e7, #3a2326);
+  --yellow: #ffe14d;
+  --on-yellow: #1b1d22;
+
+  --rate-0: light-dark(#eceff4, #253046);
+  --rate-1: light-dark(#dce5f4, #2a3a57);
+  --rate-2: light-dark(#b9cbea, #33528a);
+  --rate-3: light-dark(#8fadde, #3a67b5);
+  --rate-4: light-dark(#3a67b5, #86aef2);
+  --rate-5: light-dark(#173e80, #c6dbff);
+  --on-rate-0: light-dark(#48505e, #aab6c9);
+  --on-rate-1: light-dark(#1b1d22, #eef2f8);
+  --on-rate-2: light-dark(#1b1d22, #ffffff);
+  --on-rate-3: light-dark(#10203f, #ffffff);
+  --on-rate-4: light-dark(#ffffff, #0e1c38);
+  --on-rate-5: light-dark(#ffffff, #0e1c38);
+
+  --shadow-card: 0 1px 2px light-dark(rgb(23 45 89 / 0.1), rgb(0 0 0 / 0.5));
+  --shadow-lift: 0 22px 44px -22px light-dark(rgb(23 62 128 / 0.5), rgb(0 0 0 / 0.85)),
+    0 2px 6px light-dark(rgb(23 62 128 / 0.12), rgb(0 0 0 / 0.5));
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/*
+ * Until Archivo arrives, text is drawn in a system font scaled to take up the same room, so nothing
+ * moves when it is swapped in. The sizes are Archivo's measured width over Arial's: body text, bold
+ * text, and the condensed headings and codes (font-stretch picks between the last two).
+ */
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-weight: 100 599;
+  font-stretch: 86% 125%;
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 98%;
+}
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-weight: 600 900;
+  font-stretch: 86% 125%;
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 97%;
+}
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-weight: 100 900;
+  font-stretch: 62% 85%;
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 80%;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-card: var(--card);
+  --color-tint: var(--tint);
+  --color-ink: var(--ink);
+  --color-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-blue: var(--blue);
+  --color-red: var(--red);
+  --color-yellow: var(--yellow);
+
+  --font-sans: 'Archivo Variable', 'Archivo Fallback', ui-sans-serif, system-ui, sans-serif;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.1;
+  --text-3xl: 2.375rem;
+  --text-3xl--line-height: 1.02;
+  --text-4xl: 3.5rem;
+  --text-4xl--line-height: 0.95;
+
+  --radius-card: 6px;
+}
+
+@layer base {
+  html {
+    background: var(--ground);
+    color: var(--ink);
+    scrollbar-color: var(--line-strong) transparent;
+    /* The bar sticks to the top, so anything scrolled to stops below it. */
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    font-stretch: 76%;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    line-height: 1.08;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--yellow);
+    color: var(--on-yellow);
+  }
+  input,
+  textarea {
+    caret-color: var(--red);
+  }
+  ::placeholder {
+    color: var(--ink-soft);
+    opacity: 1;
+  }
+  :focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  .on-bar :focus-visible {
+    outline-color: var(--yellow);
+  }
+  a {
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 0.08em;
+  }
+  button,
+  summary,
+  [role='button'] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  dialog::backdrop {
+    background: rgb(10 18 34 / 0.55);
+  }
+}
+
+@layer components {
+  /* Codes and numbers: condensed, tabular, so columns of them line up. */
+  .code {
+    font-stretch: 70%;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.005em;
+  }
+  .link {
+    color: var(--blue);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1.125rem;
+    border-radius: 6px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
+  }
+  .btn-primary {
+    background: var(--blue-fill);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--blue-fill-hover);
+  }
+  .btn-quiet {
+    border: 1.5px solid var(--line-strong);
+    color: var(--ink);
+    background: transparent;
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--tint);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.55;
+  }
+  .btn-sm {
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    font-size: var(--text-sm);
+  }
+  .icon-btn {
+    display: inline-grid;
+    place-items: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    border-radius: 6px;
+    color: var(--ink-soft);
+    transition: background-color 160ms var(--ease);
+  }
+  .icon-btn:hover:not(:disabled) {
+    background: var(--tint);
+    color: var(--ink);
+  }
+  @media (pointer: coarse) {
+    .icon-btn,
+    .btn-sm {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+  }
+
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.625rem 0.75rem;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--ink);
+  }
+  select.field {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%), linear-gradient(-45deg, transparent 50%, var(--ink-soft) 50%);
+    background-position: right 1.2rem center, right 0.85rem center;
+    background-size: 0.36rem 0.36rem;
+    background-repeat: no-repeat;
+  }
+  .field:focus-visible {
+    outline-offset: 0;
+  }
+  .field[aria-invalid='true'] {
+    border-color: var(--red);
+  }
+
+  .panel {
+    background: var(--card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* ── The index card ──────────────────────────────────────────────────────────────────── */
+  .index-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--card);
+    box-shadow: var(--shadow-card);
+    color: var(--ink);
+    transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
+  }
+  a.index-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lift);
+  }
+  .strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2.125rem;
+    padding: 0.25rem 0.625rem;
+    background: var(--rate-0);
+    color: var(--on-rate-0);
+  }
+  .strip[data-step='1'] { background: var(--rate-1); color: var(--on-rate-1); }
+  .strip[data-step='2'] { background: var(--rate-2); color: var(--on-rate-2); }
+  .strip[data-step='3'] { background: var(--rate-3); color: var(--on-rate-3); }
+  .strip[data-step='4'] { background: var(--rate-4); color: var(--on-rate-4); }
+  .strip[data-step='5'] { background: var(--rate-5); color: var(--on-rate-5); }
+  .strip[data-tone='tonight'] { background: var(--red-fill); color: #fff; }
+
+  .index-card[data-state='next'] {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .index-card[data-state='upcoming'] {
+    background: transparent;
+    border: 1.5px dashed var(--line-strong);
+    box-shadow: none;
+    color: var(--ink-soft);
+  }
+  .index-card[data-state='upcoming'] .strip {
+    background: transparent;
+    color: inherit;
+  }
+  .index-card[aria-current='page'] {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+  }
+
+  /* The back of a card: hatched, so "face down" reads without colour. */
+  .card-back {
+    background-color: var(--bar);
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 7px,
+      color-mix(in oklab, #fff 13%, transparent) 7px 14px
+    );
+    color: #fff;
+  }
+  .index-card[data-state='facedown'] .strip {
+    background: transparent;
+    color: #fff;
+  }
+
+  .lifted {
+    transform: rotate(-0.4deg);
+    box-shadow: var(--shadow-lift);
+  }
+
+  /* Turning a face-down card over. */
+  .flip {
+    perspective: 1400px;
+  }
+  .flip-inner {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms linear;
+    transform-origin: center;
+  }
+  .flip[data-turning='true'] .flip-inner {
+    transform: rotateY(88deg);
+  }
+  @keyframes turn-in {
+    from { transform: perspective(1400px) rotateY(-70deg); }
+  }
+  .turned {
+    animation: turn-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* ── Overview: the outline says whether it is current ─────────────────────────────────── */
+  .overview {
+    border: 2px solid var(--blue);
+    border-radius: var(--radius-card);
+    background: var(--card);
+  }
+  .overview[data-fresh='false'] {
+    border-style: dashed;
+  }
+
+  /* ── Posts ────────────────────────────────────────────────────────────────────────────── */
+  .post-body {
+    max-width: 68ch;
+    font-size: 1.03125rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .peek .post-body {
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  .post-body p + p,
+  .post-body blockquote + p,
+  .post-body p + blockquote {
+    margin-top: 0.75rem;
+  }
+  .post-body a {
+    color: var(--blue);
+    text-decoration: underline;
+  }
+  .post-body code {
+    padding: 0.05em 0.3em;
+    border-radius: 4px;
+    background: var(--tint);
+    font-size: 0.92em;
+  }
+  .post-body blockquote {
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    background: var(--tint);
+    color: var(--ink-soft);
+  }
+  .spoiler {
+    border-radius: 4px;
+    padding: 0 0.2em;
+    cursor: pointer;
+    color: transparent;
+    background: repeating-linear-gradient(135deg, var(--bar) 0 5px, #3a67b5 5px 10px);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .spoiler * {
+    color: transparent !important;
+  }
+  .spoiler[data-shown='true'] {
+    color: inherit;
+    background: var(--tint);
+  }
+  .spoiler[data-shown='true'] * {
+    color: inherit !important;
+  }
+  .spoiler:not([data-shown='true'])::selection {
+    color: transparent;
+  }
+  .spoiler:not([data-shown='true']) .spoiler-words {
+    visibility: hidden;
+  }
+
+  .skeleton {
+    border-radius: 4px;
+    background: var(--tint);
+    animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes breathe {
+    to { opacity: 0.5; }
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 6px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+  .tab:hover {
+    background: var(--tint);
+    color: var(--ink);
+  }
+  .tab[aria-current='page'],
+  .tab[aria-selected='true'],
+  .tab[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--ground);
+  }
+  .scroll-x {
+    /* Keeps hidden screen-reader text inside the scroller, so it can't widen the page. */
+    position: relative;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    overscroll-behavior-x: contain;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  a.index-card:hover {
+    transform: none;
+  }
+}
+
+.account-menu {
+  position: absolute;
+  inset: auto;
+  top: 3.75rem;
+  right: max(1rem, calc((100vw - 90rem) / 2 + 2.5rem));
+  position: fixed;
+  box-shadow: var(--shadow-lift);
+}
+
+.post-menu {
+  position: absolute;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  margin: 4px 0 0;
+  min-width: 11rem;
+  box-shadow: var(--shadow-lift);
+  position-try-fallbacks: flip-block, flip-inline;
+}

@@ -1,0 +1,90 @@
+{{- /* Background workers: same image as their service, running src/worker.ts. */ -}}
+{{- range $worker, $w := .Values.workers }}
+{{- $svc := index $.Values.services $w.service }}
+{{- $name := include "episodic.name" (dict "root" $ "component" $worker) }}
+{{- $ctx := dict "root" $ "component" $worker }}
+{{- $opsPort := add $svc.port 100 }}
+{{- /* Without KEDA installed, run a fixed replica count instead of a ScaledObject. */ -}}
+{{- $keda := and $w.keda $w.keda.enabled ($.Capabilities.APIVersions.Has "keda.sh/v1alpha1/ScaledObject") }}
+---
+# Ops endpoint (health and /metrics) for the worker.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+spec:
+  selector: {{- include "episodic.selector" $ctx | nindent 4 }}
+  ports:
+    - { name: http, port: {{ $opsPort }}, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+spec:
+  {{- if not $keda }}
+  replicas: {{ $w.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "episodic.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "episodic.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Jobs in flight get time to finish; BullMQ re-queues anything left unfinished.
+      terminationGracePeriodSeconds: 60
+      securityContext: {{- include "episodic.podSecurityContext" $ | nindent 8 }}
+      initContainers:
+        - name: migrate
+          image: {{ include "episodic.image" (dict "root" $ "image" $w.service) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: [src/migrate.ts]
+          env: {{- include "episodic.databaseEnv" (dict "root" $ "service" $w.service) | nindent 12 }}
+          resources: {{- toYaml ($svc.resources | default $.Values.defaults.resources) | nindent 12 }}
+          securityContext: {{- include "episodic.containerSecurityContext" $ | nindent 12 }}
+      containers:
+        - name: {{ $worker }}
+          image: {{ include "episodic.image" (dict "root" $ "image" $w.service) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: [src/worker.ts]
+          ports: [{ name: http, containerPort: {{ $opsPort }} }]
+          env:
+            {{- include "episodic.commonEnv" (dict "root" $ "port" $svc.port) | nindent 12 }}
+            {{- include "episodic.databaseEnv" (dict "root" $ "service" $w.service) | nindent 12 }}
+            {{- include "episodic.serviceEnv" (dict "root" $ "service" $w.service) | nindent 12 }}
+            {{- if $w.ai }}
+            # Only the worker that writes overviews holds the API key.
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.ai.existingSecret }}, key: api-key, optional: true }
+            {{- end }}
+          {{- include "episodic.probes" (dict "portName" "http") | nindent 10 }}
+          resources: {{- toYaml ($w.resources | default $.Values.defaults.resources) | nindent 12 }}
+          securityContext: {{- include "episodic.containerSecurityContext" $ | nindent 12 }}
+{{- if $keda }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+spec:
+  scaleTargetRef: { name: {{ $name }} }
+  minReplicaCount: {{ $w.keda.minReplicas }}
+  maxReplicaCount: {{ $w.keda.maxReplicas }}
+  pollingInterval: 15
+  cooldownPeriod: 120
+  triggers:
+    # BullMQ keeps waiting jobs in the list bull:<queue>:wait.
+    - type: redis
+      metadata:
+        address: {{ printf "%s.%s.svc:6379" (include "episodic.name" (dict "root" $ "component" "redis")) $.Release.Namespace }}
+        listName: bull:insight-overviews:wait
+        listLength: {{ $w.keda.waitingJobsPerReplica | quote }}
+{{- end }}
+{{- end }}

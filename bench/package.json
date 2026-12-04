@@ -1,0 +1,25 @@
+{
+  "name": "@episodic/bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node src/run.ts",
+    "report": "node src/report.ts",
+    "check": "node src/report.ts --check",
+    "ai-eval": "node ai-eval/run.ts",
+    "typecheck": "tsc -p . && tsc -p k6",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@episodic/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/k6": "^2.4.1",
+    "@types/node": "^24.10.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "yaml": "^2.8.0",
+    "zod": "^4.6.7"
+  }
+}

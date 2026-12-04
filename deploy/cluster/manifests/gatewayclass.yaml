@@ -1,0 +1,32 @@
+# GatewayClass "eg", which the Episodic chart's Gateway uses. Its Envoy proxies get a
+# ClusterIP Service (`make open` port-forwards it, so no LoadBalancer or tunnel is needed)
+# and laptop-sized resources; Envoy Gateway's default asks for 512Mi per proxy.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: lean
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+      envoyDeployment:
+        replicas: 1
+        container:
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: lean
+    namespace: envoy-gateway-system

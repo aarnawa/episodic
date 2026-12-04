@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  code:
+    name: Lint, typecheck and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - name: Design check (Impeccable finds no problems)
+        run: |
+          .claude/skills/impeccable/scripts/impeccable telemetry off
+          .claude/skills/impeccable/scripts/impeccable detect apps/web
+      # Integration suites start their own Postgres and Redis with Testcontainers. The gateway
+      # suite also runs the metric contract test against real traffic through all six services.
+      - run: pnpm test
+      - name: Generated reports match their data
+        run: |
+          pnpm bench:check
+          pnpm ai-eval --check
+      - name: OpenAPI specs match the contracts
+        run: |
+          pnpm openapi
+          git diff --exit-code -- 'services/*/openapi.json' || {
+            echo "::error::OpenAPI specs are out of date. Run pnpm openapi and commit the result."
+            exit 1
+          }
+
+  metrics:
+    name: Metrics, alerts and dashboards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Generated rules and dashboards are current, every metric in code is catalogued (and
+      # vice versa), and every PromQL expression uses only catalogued metrics, labels and values.
+      - run: pnpm monitoring:check
+      # promtool: rules parse, and each alert fires on synthetic breaches and stays quiet otherwise.
+      - run: pnpm monitoring:test
+
+  chart:
+    name: Helm chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v5
+      # helm lint, then kubeconform -strict against Kubernetes and CRD schemas.
+      - run: make chart-check
+
+  images:
+    name: Image (${{ matrix.service }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [gateway, identity, catalog, journal, discussion, insight, web]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.${{ matrix.service == 'web' && 'web' || 'service' }}
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            VERSION=${{ github.sha }}
+            GIT_SHA=${{ github.sha }}
+          tags: episodic/${{ matrix.service }}:ci
+          load: true
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+      - name: Image runs as non-root and loads its app
+        # Importing src/app.ts resolves every runtime dependency without starting a server, so a
+        # dependency missing from the production install fails here instead of in the cluster.
+        run: |
+          test "$(docker image inspect episodic/${{ matrix.service }}:ci --format '{{.Config.User}}')" = "65532:65532"
+          if [ "${{ matrix.service }}" = web ]; then
+            # The site must start with no gateway to talk to and a read-only disk, as in the cluster.
+            docker run -d --name web --read-only --tmpfs /app/apps/web/.next/cache -p 3000:3000 episodic/web:ci
+            for i in $(seq 1 30); do curl -fsS localhost:3000/healthz && exit 0; sleep 1; done
+            docker logs web; exit 1
+          fi
+          docker run --rm --network none episodic/${{ matrix.service }}:ci \
+            -e "import('./src/app.ts').then(() => console.log('ok'), (e) => { console.error(e); process.exit(1) })"

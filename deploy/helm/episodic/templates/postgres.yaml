@@ -1,0 +1,102 @@
+{{- if .Values.postgresql.enabled }}
+{{- $name := include "episodic.name" (dict "root" . "component" "postgres") }}
+{{- $db := .Values.postgresql.external.database }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-init
+  labels: {{- include "episodic.labels" (dict "root" . "component" "postgres") | nindent 4 }}
+data:
+  # One login role and one schema per service: each service sees only its own tables.
+  # Postgres runs it once, when the data volume is first initialised. It's idempotent, so
+  # `make db-roles` re-runs it to apply changes to an existing database.
+  10-roles.sh: |
+    #!/bin/sh
+    set -eu
+    for svc in identity catalog journal discussion insight; do
+      pass=$(cat "/etc/episodic/db/${svc}-password")
+      psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+        -v svc="$svc" -v pass="$pass" <<'SQL'
+    SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'svc', :'pass')
+      WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'svc') \gexec
+    SELECT format('CREATE SCHEMA IF NOT EXISTS %I AUTHORIZATION %I', :'svc', :'svc') \gexec
+    -- Migrations run CREATE SCHEMA IF NOT EXISTS, which needs CREATE on the database even
+    -- when the schema exists. It lets a role add schemas, not read another service's.
+    SELECT format('GRANT CREATE ON DATABASE %I TO %I', current_database(), :'svc') \gexec
+    SELECT format('ALTER ROLE %I SET search_path = %I, public', :'svc', :'svc') \gexec
+    SELECT format('REVOKE ALL ON SCHEMA public FROM %I', :'svc') \gexec
+    SQL
+    done
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+      -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm' -c 'CREATE EXTENSION IF NOT EXISTS unaccent'
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" (dict "root" . "component" "postgres") | nindent 4 }}
+spec:
+  selector: {{- include "episodic.selector" (dict "root" . "component" "postgres") | nindent 4 }}
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" (dict "root" . "component" "postgres") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "episodic.selector" (dict "root" . "component" "postgres") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "episodic.labels" (dict "root" . "component" "postgres") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: {{ .Values.postgresql.image }}
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: postgres, containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, value: {{ $db | quote }} }
+            - { name: POSTGRES_USER, value: postgres }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $name }}, key: postgres-password } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, postgres, -d, {{ $db | quote }}] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [pg_isready, -U, postgres, -d, {{ $db | quote }}] }
+            periodSeconds: 15
+            failureThreshold: 6
+          resources: {{- toYaml .Values.postgresql.resources | nindent 12 }}
+          securityContext: {{- include "episodic.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+            - { name: passwords, mountPath: /etc/episodic/db, readOnly: true }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: init
+          configMap: { name: {{ $name }}-init, defaultMode: 0555 }
+        - name: passwords
+          secret: { secretName: {{ $name }}, defaultMode: 0440 }
+        - { name: run, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: {{ .Values.postgresql.storage }} } }
+{{- end }}

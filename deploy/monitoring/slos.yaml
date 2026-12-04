@@ -1,0 +1,88 @@
+# Service level objectives. `pnpm monitoring:build` turns these into Prometheus recording
+# rules and multi-window, multi-burn-rate alerts (rules/slos.yaml) and the SLO dashboard.
+#
+# Each SLI is a ratio over a rate window, written with `{{window}}` where the window goes:
+#   errors + total: error ratio = errors / total
+#   good + total:   error ratio = 1 - good / total
+#
+# Alert policies (from the Google SRE workbook): a burn rate of N spends the whole 30-day
+# budget in 30/N days. Both windows of a pair must exceed it, so alerts fire fast and clear
+# fast. Thresholds that need an error ratio above 100% can never fire and are dropped.
+version: 1
+window: 30d
+
+policies:
+  standard:
+    - severity: page
+      pairs: [{ long: 1h, short: 5m, burn: 14.4 }, { long: 6h, short: 30m, burn: 6 }]
+    - severity: ticket
+      pairs: [{ long: 1d, short: 2h, burn: 3 }, { long: 3d, short: 6h, burn: 1 }]
+  ticket-only:
+    - severity: ticket
+      pairs: [{ long: 1d, short: 2h, burn: 3 }, { long: 3d, short: 6h, burn: 1 }]
+  # For percentile objectives ("p75 under X" = "75% of samples under X"): tell someone when
+  # a full day misses the objective.
+  daily:
+    - severity: ticket
+      pairs: [{ long: 1d, short: 2h, burn: 1 }]
+
+slos:
+  - id: gateway-availability
+    alert: GatewayAvailability
+    name: Gateway availability
+    objective: 0.995
+    policy: standard
+    description: Public API requests (/v1) that do not fail with a server error.
+    sli:
+      errors: sum(rate(http_server_requests_total{service="gateway",route=~"/v1/.*",status_class="5xx"}[{{window}}]))
+      total: sum(rate(http_server_requests_total{service="gateway",route=~"/v1/.*"}[{{window}}]))
+
+  - id: gateway-read-latency
+    alert: GatewayReadLatency
+    name: Read latency under 300 ms
+    objective: 0.95
+    policy: standard
+    description: Public GET requests answered within 300 ms (live-update streams excluded).
+    sli:
+      good: sum(rate(http_server_request_duration_seconds_bucket{service="gateway",method="GET",route=~"/v1/.*",route!="/v1/live",le="0.3"}[{{window}}]))
+      total: sum(rate(http_server_request_duration_seconds_count{service="gateway",method="GET",route=~"/v1/.*",route!="/v1/live"}[{{window}}]))
+
+  - id: live-delivery
+    alert: LiveDelivery
+    name: Live updates within 1 s
+    objective: 0.95
+    policy: standard
+    description: Live updates (new posts, votes, overviews) written to browsers within one second of happening.
+    sli:
+      good: sum(rate(sse_delivery_lag_seconds_bucket{le="1.0"}[{{window}}]))
+      total: sum(rate(sse_delivery_lag_seconds_count[{{window}}]))
+
+  - id: overview-freshness
+    alert: OverviewFreshness
+    name: Fresh AI overviews
+    objective: 0.95
+    policy: ticket-only
+    description: AI overviews served without a due update outstanding for more than 15 minutes.
+    sli:
+      errors: sum(rate(overviews_served_total{freshness="stale"}[{{window}}]))
+      total: sum(rate(overviews_served_total[{{window}}]))
+
+  - id: web-vitals-lcp
+    alert: WebVitalsLCP
+    name: LCP p75 under 2.5 s
+    objective: 0.75
+    policy: daily
+    description: Page loads whose Largest Contentful Paint is 2.5 s or less, from real browsers.
+    sli:
+      good: sum(rate(rum_web_vital_seconds_bucket{metric="LCP",le="2.5"}[{{window}}]))
+      total: sum(rate(rum_web_vital_seconds_count{metric="LCP"}[{{window}}]))
+
+  - id: web-vitals-inp
+    alert: WebVitalsINP
+    name: INP p75 under 200 ms
+    objective: 0.75
+    policy: daily
+    description: Interactions whose Interaction to Next Paint is 200 ms or less, from real browsers.
+    sli:
+      good: sum(rate(rum_web_vital_seconds_bucket{metric="INP",le="0.2"}[{{window}}]))
+      total: sum(rate(rum_web_vital_seconds_count{metric="INP"}[{{window}}]))

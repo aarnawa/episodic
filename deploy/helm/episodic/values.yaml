@@ -1,0 +1,162 @@
+# Episodic Helm chart. Defaults suit a local minikube cluster (`make deploy`).
+# Secrets are generated on first install and kept on upgrades; the Anthropic API key is
+# never stored here (see `ai.existingSecret`).
+
+image:
+  # Images are [<registry>/]<repository>/<service>:<tag>, e.g. episodic/gateway:dev.
+  registry: ""
+  repository: episodic
+  tag: dev
+  pullPolicy: IfNotPresent
+
+logLevel: info
+# Seconds pods keep serving after SIGTERM while endpoints update.
+shutdownDelaySeconds: 5
+
+tracing:
+  # OTLP/HTTP collector, e.g. http://tempo.monitoring:4318. Empty = tracing off.
+  otlpEndpoint: ""
+  # Where the collector runs, for the NetworkPolicy egress rule.
+  collector: { namespace: monitoring, port: 4318 }
+
+# Shared settings for every API deployment. Each service below can override them.
+defaults:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 320Mi }
+  podDisruptionBudget: { maxUnavailable: 1 }
+
+services:
+  gateway:
+    port: 4000
+    replicas: 2
+    database: false
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+    resources:
+      requests: { cpu: 100m, memory: 160Mi }
+      limits: { memory: 384Mi }
+    env:
+      # Browser origins allowed to send writes (CSRF defence alongside SameSite cookies).
+      ALLOWED_ORIGINS: http://episodic.localhost,http://localhost:8080
+      SESSION_TTL_DAYS: "30"
+      UPSTREAM_TIMEOUT_MS: "1500"
+  identity:
+    port: 4001
+    replicas: 1
+    database: true
+    env:
+      ADMIN_HANDLES: ""
+  catalog:
+    port: 4002
+    replicas: 1
+    database: true
+    env:
+      CACHE_ENABLED: "true"
+      TVMAZE_BASE_URL: https://api.tvmaze.com
+      SYNC_INTERVAL_MINUTES: "360"
+  journal:
+    port: 4003
+    replicas: 1
+    database: true
+    env: {}
+  discussion:
+    port: 4004
+    replicas: 2
+    database: true
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 5, targetCPUUtilizationPercentage: 70 }
+    env: {}
+  insight:
+    port: 4005
+    replicas: 1
+    database: true
+    env: {}
+
+# Background workers run their service's image with src/worker.ts; ops port = port + 100.
+workers:
+  catalog-worker:
+    service: catalog
+    replicas: 1
+  insight-worker:
+    service: insight
+    replicas: 1
+    ai: true
+    # Scales on the BullMQ wait list (needs KEDA). Below the minimum the event consumer
+    # and the staleness sweep would stop, so it never scales to zero.
+    keda:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 4
+      waitingJobsPerReplica: 10
+
+ai:
+  # Secret holding the Anthropic API key under `api-key`, created outside Helm:
+  #   kubectl create secret generic episodic-anthropic --from-literal=api-key=$ANTHROPIC_API_KEY
+  # Without it, overviews come from the free "Preview" writer.
+  existingSecret: episodic-anthropic
+  model: claude-sonnet-5-5
+  effort: medium
+  # Server-side refusal fallback (beta server-side-fallback-2026-07-01).
+  fallbacks: true
+  dailyBudgetUsd: "2"
+
+web:
+  enabled: true
+  port: 3000
+  replicas: 2
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70 }
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 512Mi }
+
+postgresql:
+  # Off = use an existing server; set external.* and create the per-service roles yourself.
+  enabled: true
+  image: postgres:17-alpine
+  storage: 2Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  external:
+    host: ""
+    port: 5432
+    database: episodic
+    # Secret with keys <service>-password for identity, catalog, journal, discussion, insight.
+    existingSecret: ""
+
+redis:
+  enabled: true
+  image: redis:8-alpine
+  storage: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  # redis://host:6379 when enabled=false.
+  externalUrl: ""
+
+gatewayApi:
+  enabled: true
+  # Create a Gateway too (Envoy Gateway's class is "eg"); off = attach to `parentRef`.
+  createGateway: true
+  gatewayClassName: eg
+  parentRef: { name: "", namespace: "" }
+  hostnames: []
+
+networkPolicies:
+  enabled: true
+  # Namespaces allowed in: the Gateway API proxies and Prometheus.
+  ingressNamespaces: [envoy-gateway-system]
+  monitoringNamespace: monitoring
+  # Catalog (TVmaze) and insight workers (Anthropic) may reach the internet on 443, and
+  # nothing private. NetworkPolicy can't match hostnames; with a DNS-aware CNI (Cilium,
+  # Calico Enterprise) tighten this to api.tvmaze.com and api.anthropic.com.
+  internetEgress:
+    cidr: 0.0.0.0/0
+    except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+
+monitoring:
+  serviceMonitors: true
+  prometheusRules: true
+  grafanaDashboards: true
+  # Labels the Prometheus operator and Grafana sidecar select on (kube-prometheus-stack).
+  labels:
+    release: kube-prometheus-stack

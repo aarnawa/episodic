@@ -1,0 +1,7 @@
+# Single-binary Tempo for local traces. Services send OTLP/HTTP to tempo.monitoring:4318.
+tempo:
+  reportingEnabled: false
+  retention: 24h
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+    limits: { memory: 512Mi }

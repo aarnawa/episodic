@@ -1,0 +1,21 @@
+packages:
+  - apps/*
+  - services/*
+  - packages/*
+  - e2e
+  - bench
+
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - '@tailwindcss/oxide'
+  - unrs-resolver
+
+autoInstallPeers: true
+linkWorkspacePackages: true
+engineStrict: true
+
+ignoredBuiltDependencies:
+  - cpu-features
+  - ssh2
+  - protobufjs

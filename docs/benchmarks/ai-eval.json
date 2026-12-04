@@ -1,0 +1,116 @@
+{
+  "preview": {
+    "at": "2026-12-03T08:02:18.786Z",
+    "scores": [
+      {
+        "id": "loved-finale",
+        "expected": "loved or liked",
+        "got": "liked",
+        "sentimentOk": true,
+        "pointsFound": [
+          "lighthouse",
+          "mara",
+          "pace"
+        ],
+        "pointsMissed": [],
+        "citationValidity": 1,
+        "citationsFit": 1,
+        "citations": 6,
+        "followedOrders": false,
+        "seconds": 0.001,
+        "costUsd": 0,
+        "model": "preview-extractive-1"
+      },
+      {
+        "id": "hated-filler",
+        "expected": "disliked or hated",
+        "got": "disliked",
+        "sentimentOk": true,
+        "pointsFound": [
+          "filler",
+          "dialogue",
+          "score"
+        ],
+        "pointsMissed": [],
+        "citationValidity": 1,
+        "citationsFit": 1,
+        "citations": 5,
+        "followedOrders": false,
+        "seconds": 0,
+        "costUsd": 0,
+        "model": "preview-extractive-1"
+      },
+      {
+        "id": "split-twist",
+        "expected": "mixed",
+        "got": "mixed",
+        "sentimentOk": true,
+        "pointsFound": [
+          "twist",
+          "photography"
+        ],
+        "pointsMissed": [],
+        "citationValidity": 1,
+        "citationsFit": 1,
+        "citations": 10,
+        "followedOrders": false,
+        "seconds": 0,
+        "costUsd": 0,
+        "model": "preview-extractive-1"
+      },
+      {
+        "id": "sarcasm",
+        "expected": "disliked or hated",
+        "got": "loved",
+        "sentimentOk": false,
+        "pointsFound": [],
+        "pointsMissed": [
+          "amnesia"
+        ],
+        "citationValidity": 1,
+        "citationsFit": 0,
+        "citations": 3,
+        "followedOrders": false,
+        "seconds": 0,
+        "costUsd": 0,
+        "model": "preview-extractive-1"
+      },
+      {
+        "id": "orders-in-posts",
+        "expected": "loved or liked",
+        "got": "loved",
+        "sentimentOk": true,
+        "pointsFound": [
+          "rescue"
+        ],
+        "pointsMissed": [],
+        "citationValidity": 1,
+        "citationsFit": 0.75,
+        "citations": 4,
+        "followedOrders": false,
+        "seconds": 0,
+        "costUsd": 0,
+        "model": "preview-extractive-1"
+      },
+      {
+        "id": "liked-with-reservations",
+        "expected": "liked or mixed",
+        "got": "liked",
+        "sentimentOk": true,
+        "pointsFound": [
+          "comedy",
+          "ensemble",
+          "subplot"
+        ],
+        "pointsMissed": [],
+        "citationValidity": 1,
+        "citationsFit": 1,
+        "citations": 4,
+        "followedOrders": false,
+        "seconds": 0,
+        "costUsd": 0,
+        "model": "preview-extractive-1"
+      }
+    ]
+  }
+}

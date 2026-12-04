@@ -1,0 +1,46 @@
+# The website:
+#   docker build -f deploy/docker/Dockerfile.web -t episodic/web .
+#
+# Next.js traces the files the server really needs into .next/standalone. Only those, plus the
+# static files, go onto distroless Node as a non-root user. The gateway's address is read when
+# the container starts (GATEWAY_INTERNAL_URL), so one image works everywhere.
+
+ARG NODE_VERSION=24.13
+
+FROM node:${NODE_VERSION}-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS prune
+COPY . .
+RUN pnpm dlx turbo@2.11.13 prune @episodic/web --docker
+
+FROM base AS build
+COPY --from=prune /repo/out/json/ .
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --filter "@episodic/web..."
+COPY --from=prune /repo/out/full/ .
+# The packages' tsconfig files extend this one; turbo prune leaves it out.
+COPY tsconfig.base.json .
+RUN pnpm --filter @episodic/web build \
+ && mkdir -p apps/web/.next/standalone/apps/web/.next/cache
+
+FROM gcr.io/distroless/nodejs24-debian12:nonroot
+ARG VERSION=dev
+ARG GIT_SHA=local
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    APP_VERSION=${VERSION} \
+    GIT_SHA=${GIT_SHA} \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000
+LABEL org.opencontainers.image.title="episodic-web" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_SHA}"
+COPY --from=build --chown=65532:65532 /repo/apps/web/.next/standalone /app
+COPY --from=build --chown=65532:65532 /repo/apps/web/.next/static /app/apps/web/.next/static
+WORKDIR /app/apps/web
+USER 65532:65532
+EXPOSE 3000
+CMD ["server.js"]

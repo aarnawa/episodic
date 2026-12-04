@@ -1,0 +1,108 @@
+{{- /*
+Default deny, then exactly the connections Episodic needs. Each edge below is
+"caller → callee"; a component's policy allows ingress from its callers and egress to its
+callees (plus DNS, Prometheus scrapes and, for a few, the internet on 443).
+*/ -}}
+{{- if .Values.networkPolicies.enabled }}
+{{- $np := .Values.networkPolicies }}
+{{- $services := list "identity" "catalog" "journal" "discussion" "insight" }}
+{{- $data := list }}
+{{- if .Values.postgresql.enabled }}{{ $data = append $data "postgres" }}{{ end }}
+{{- if .Values.redis.enabled }}{{ $data = append $data "redis" }}{{ end }}
+{{- $edges := dict
+  "gateway" (concat $services (list "redis"))
+  "identity" (list "postgres" "redis")
+  "catalog" (list "postgres" "redis")
+  "journal" (list "postgres" "redis")
+  "discussion" (list "postgres" "redis")
+  "insight" (list "postgres" "redis")
+  "catalog-worker" (list "postgres" "redis")
+  "insight-worker" (list "postgres" "redis" "catalog" "journal" "discussion")
+  "smoke-test" (concat (list "gateway") $services)
+}}
+{{- if .Values.web.enabled }}{{ $_ := set $edges "web" (list "gateway") }}{{ end }}
+{{- $public := list "web" "gateway" }}
+{{- $scraped := concat (list "gateway") $services (keys .Values.workers) }}
+{{- $internet := list "catalog" "catalog-worker" "insight-worker" }}
+{{- $portOf := dict "postgres" "postgres" "redis" "redis" }}
+{{- $components := concat (keys $edges) $data | uniq | sortAlpha }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-default-deny
+  labels: {{- include "episodic.labels" (dict "root" . "component" "network") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/instance: {{ .Release.Name }} }
+  policyTypes: [Ingress, Egress]
+{{- range $component := $components }}
+{{- $callers := list }}
+{{- range $from, $to := $edges }}{{ if has $component $to }}{{ $callers = append $callers $from }}{{ end }}{{ end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "episodic.name" (dict "root" $ "component" $component) }}
+  labels: {{- include "episodic.labels" (dict "root" $ "component" $component) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "episodic.selector" (dict "root" $ "component" $component) | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- if $callers }}
+    - from:
+        {{- range $caller := sortAlpha $callers }}
+        - podSelector:
+            matchLabels: {{- include "episodic.selector" (dict "root" $ "component" $caller) | nindent 14 }}
+        {{- end }}
+      ports: [{ port: {{ get $portOf $component | default "http" }} }]
+    {{- end }}
+    {{- if has $component $public }}
+    - from:
+        {{- range $np.ingressNamespaces }}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ . }} } }
+        {{- end }}
+      ports: [{ port: http }]
+    {{- end }}
+    {{- if has $component $scraped }}
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $np.monitoringNamespace }} } }
+      ports: [{ port: http }]
+    {{- end }}
+    {{- if eq $component "redis" }}
+    # KEDA reads the overview queue length to scale insight-worker.
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: keda } }
+      ports: [{ port: redis }]
+    {{- end }}
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    {{- range $callee := (get $edges $component | default list) }}
+    {{- if or (has $callee $data) (not (has $callee (list "postgres" "redis"))) }}
+    - to:
+        - podSelector:
+            matchLabels: {{- include "episodic.selector" (dict "root" $ "component" $callee) | nindent 14 }}
+      ports: [{ port: {{ get $portOf $callee | default "http" }} }]
+    {{- else }}
+    # External {{ $callee }} (not run by this chart).
+    - ports: [{ port: {{ eq $callee "postgres" | ternary $.Values.postgresql.external.port 6379 }} }]
+    {{- end }}
+    {{- end }}
+    {{- if has $component $internet }}
+    - to:
+        - ipBlock:
+            cidr: {{ $np.internetEgress.cidr }}
+            except: {{- toYaml $np.internetEgress.except | nindent 14 }}
+      ports: [{ port: 443 }]
+    {{- end }}
+    {{- if and $.Values.tracing.otlpEndpoint (not (has $component (list "postgres" "redis" "smoke-test"))) }}
+    # OpenTelemetry traces to the collector.
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $.Values.tracing.collector.namespace }} } }
+      ports: [{ port: {{ $.Values.tracing.collector.port }} }]
+    {{- end }}
+{{- end }}
+{{- end }}

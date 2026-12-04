@@ -1,0 +1,52 @@
+{{- if and .Values.gatewayApi.enabled (.Capabilities.APIVersions.Has "gateway.networking.k8s.io/v1/HTTPRoute") }}
+{{- $gateway := include "episodic.name" (dict "root" . "component" "gateway") }}
+{{- $parent := .Values.gatewayApi.createGateway | ternary (dict "name" .Release.Name "namespace" .Release.Namespace) .Values.gatewayApi.parentRef }}
+{{- if .Values.gatewayApi.createGateway }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "episodic.labels" (dict "root" . "component" "edge") | nindent 4 }}
+spec:
+  gatewayClassName: {{ .Values.gatewayApi.gatewayClassName }}
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes: { namespaces: { from: Same } }
+---
+{{- end }}
+# Browsers talk to one origin: /api/* goes to the gateway (as /v1/...), everything else to web.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "episodic.labels" (dict "root" . "component" "edge") | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ required "gatewayApi.parentRef.name is required when createGateway=false" $parent.name }}
+      {{- with $parent.namespace }}
+      namespace: {{ . }}
+      {{- end }}
+  {{- with .Values.gatewayApi.hostnames }}
+  hostnames: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    # Live updates are long-lived Server-Sent Events streams: no request timeout.
+    - matches: [{ path: { type: PathPrefix, value: /api/v1/live } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: /v1/live } }
+      backendRefs: [{ name: {{ $gateway }}, port: {{ .Values.services.gateway.port }} }]
+      timeouts: { request: 0s }
+    - matches: [{ path: { type: PathPrefix, value: /api } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+      backendRefs: [{ name: {{ $gateway }}, port: {{ .Values.services.gateway.port }} }]
+      timeouts: { request: 30s }
+    {{- if .Values.web.enabled }}
+    - matches: [{ path: { type: PathPrefix, value: / } }]
+      backendRefs: [{ name: {{ include "episodic.name" (dict "root" . "component" "web") }}, port: {{ .Values.web.port }} }]
+    {{- end }}
+{{- end }}

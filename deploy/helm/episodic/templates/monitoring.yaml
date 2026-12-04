@@ -1,0 +1,57 @@
+{{- $mon := .Values.monitoring }}
+{{- /* ServiceMonitors and PrometheusRules need the Prometheus operator's CRDs. */ -}}
+{{- $operator := .Capabilities.APIVersions.Has "monitoring.coreos.com/v1/ServiceMonitor" }}
+{{- if and $mon.serviceMonitors $operator }}
+{{- $scraped := concat (list "gateway" "identity" "catalog" "journal" "discussion" "insight") (keys .Values.workers) | sortAlpha }}
+{{- range $component := $scraped }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "episodic.name" (dict "root" $ "component" $component) }}
+  labels:
+    {{- include "episodic.labels" (dict "root" $ "component" $component) | nindent 4 }}
+    {{- toYaml $mon.labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "episodic.selector" (dict "root" $ "component" $component) | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      relabelings:
+        # Alerts and dashboards expect job="episodic-<component>" whatever the release is called.
+        - { targetLabel: job, replacement: {{ printf "episodic-%s" $component }} }
+{{- end }}
+{{- end }}
+{{- if and $mon.prometheusRules $operator }}
+{{- range $path, $_ := .Files.Glob "files/rules/*.yaml" }}
+---
+# From deploy/monitoring/rules (copied by `pnpm monitoring:build`).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ printf "%s-%s" $.Release.Name (base $path | trimSuffix ".yaml") }}
+  labels:
+    {{- include "episodic.labels" (dict "root" $ "component" "monitoring") | nindent 4 }}
+    {{- toYaml $mon.labels | nindent 4 }}
+spec: {{- $.Files.Get $path | fromYaml | toYaml | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- if $mon.grafanaDashboards }}
+{{- range $path, $_ := .Files.Glob "files/dashboards/*.json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-dashboard-%s" $.Release.Name (base $path | trimSuffix ".json") }}
+  labels:
+    {{- include "episodic.labels" (dict "root" $ "component" "monitoring") | nindent 4 }}
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: Episodic
+data:
+  {{ base $path }}: |-
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}

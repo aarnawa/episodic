@@ -1,0 +1,101 @@
+{{- /* One Deployment, Service, PodDisruptionBudget and (optionally) HPA per API service. */ -}}
+{{- range $service, $svc := .Values.services }}
+{{- $name := include "episodic.name" (dict "root" $ "component" $service) }}
+{{- $ctx := dict "root" $ "component" $service }}
+{{- $autoscaling := $svc.autoscaling | default dict }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+spec:
+  selector: {{- include "episodic.selector" $ctx | nindent 4 }}
+  ports:
+    - { name: http, port: {{ $svc.port }}, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+spec:
+  {{- if not $autoscaling.enabled }}
+  replicas: {{ $svc.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: {{- include "episodic.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "episodic.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ add $.Values.shutdownDelaySeconds 25 }}
+      securityContext: {{- include "episodic.podSecurityContext" $ | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "episodic.selector" $ctx | nindent 14 }}
+      {{- if $svc.database }}
+      initContainers:
+        # Applies this service's migrations (idempotent, behind a Postgres advisory lock).
+        - name: migrate
+          image: {{ include "episodic.image" (dict "root" $ "image" $service) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: [src/migrate.ts]
+          env: {{- include "episodic.databaseEnv" (dict "root" $ "service" $service) | nindent 12 }}
+          resources: {{- toYaml ($svc.resources | default $.Values.defaults.resources) | nindent 12 }}
+          securityContext: {{- include "episodic.containerSecurityContext" $ | nindent 12 }}
+      {{- end }}
+      containers:
+        - name: {{ $service }}
+          image: {{ include "episodic.image" (dict "root" $ "image" $service) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports: [{ name: http, containerPort: {{ $svc.port }} }]
+          env:
+            {{- include "episodic.commonEnv" (dict "root" $ "port" $svc.port) | nindent 12 }}
+            {{- if $svc.database }}
+            {{- include "episodic.databaseEnv" (dict "root" $ "service" $service) | nindent 12 }}
+            {{- end }}
+            {{- include "episodic.serviceEnv" (dict "root" $ "service" $service) | nindent 12 }}
+          {{- include "episodic.probes" (dict "portName" "http") | nindent 10 }}
+          resources: {{- toYaml ($svc.resources | default $.Values.defaults.resources) | nindent 12 }}
+          securityContext: {{- include "episodic.containerSecurityContext" $ | nindent 12 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+spec:
+  {{- toYaml $.Values.defaults.podDisruptionBudget | nindent 2 }}
+  selector:
+    matchLabels: {{- include "episodic.selector" $ctx | nindent 6 }}
+{{- if $autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels: {{- include "episodic.labels" $ctx | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ $name }} }
+  minReplicas: {{ $autoscaling.minReplicas }}
+  maxReplicas: {{ $autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ $autoscaling.targetCPUUtilizationPercentage }} }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+{{- end }}
+{{- end }}

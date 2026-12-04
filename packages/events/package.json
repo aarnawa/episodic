@@ -1,0 +1,24 @@
+{
+  "name": "@episodic/events",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@episodic/contracts": "workspace:*",
+    "@episodic/service-kit": "workspace:*",
+    "@opentelemetry/api": "^1.9.0",
+    "ioredis": "^5.8.0",
+    "prom-client": "^15.1.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@episodic/testkit": "workspace:*"
+  }
+}

@@ -1,0 +1,111 @@
+name: Cluster
+
+# Installs the real chart, with every add-on, on a throwaway kind cluster and checks it works.
+# No API key is used: overviews come from the free Preview writer.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cluster-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CLUSTER: kind
+  KIND_VERSION: v0.33.0
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  kind:
+    name: Deploy and check on kind
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The seed and the check run from source and import the contracts package.
+      - run: pnpm install --frozen-lockfile
+      - uses: azure/setup-helm@v5
+      - uses: helm/kind-action@v1
+        with:
+          version: ${{ env.KIND_VERSION }}
+          install_only: true
+
+      - name: Pick the image tag
+        run: echo "TAG=$(scripts/image-tag.sh)" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the images
+        uses: docker/bake-action@v7
+        env:
+          GHA_CACHE: "1"
+          GIT_SHA: ${{ github.sha }}
+        with:
+          source: .
+          files: deploy/docker/docker-bake.hcl
+
+      - name: Start the cluster and its add-ons
+        timeout-minutes: 15
+        run: make cluster-up
+      - name: Load the images
+        run: make load-images
+      - name: Deploy Episodic
+        timeout-minutes: 12
+        run: make deploy
+      - name: Helm smoke test
+        timeout-minutes: 5
+        run: make smoke
+      - name: Check the whole cluster
+        timeout-minutes: 20
+        run: make verify
+
+      # The browser tests use the demo data that the cluster check just added.
+      - name: Open the site on localhost:8080
+        run: |
+          nohup make open CLUSTER=kind > /tmp/open.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs -o /dev/null localhost:8080/healthz && exit 0; sleep 1; done
+          cat /tmp/open.log; exit 1
+      - name: Browser and accessibility tests
+        timeout-minutes: 15
+        env: { E2E_BASE_URL: "http://localhost:8080" }
+        run: |
+          pnpm --filter @episodic/e2e exec playwright install --with-deps chromium
+          pnpm e2e
+      - name: Page size and layout budgets
+        timeout-minutes: 10
+        env: { E2E_BASE_URL: "http://localhost:8080" }
+        run: pnpm budgets --no-timing
+      - name: Short load test
+        timeout-minutes: 3
+        run: |
+          docker run --rm --network host -v "$PWD/bench/k6:/k6:ro" \
+            -e NO_FILE=1 -e API=http://localhost:8080/api grafana/k6:2.4.0 run --quiet --no-usage-report /k6/smoke.ts
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: browser-tests
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
+
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          k() { kubectl --context kind-episodic "$@" || true; }
+          k get pods -A -o wide
+          k -n episodic get events --sort-by=.lastTimestamp | tail -60
+          for pod in $(k -n episodic get pods -o name); do
+            echo "::group::$pod"
+            k -n episodic logs "$pod" --all-containers --tail=60 --prefix
+            echo "::endgroup::"
+          done

@@ -1,0 +1,51 @@
+#
+# One image per service:
+#   docker build -f deploy/docker/Dockerfile.service --build-arg SERVICE=gateway -t episodic/gateway .
+#
+# Node 24 runs the TypeScript sources directly (type stripping, see docs/adr/0011), so there
+# is no compile step: prune the monorepo to this service and its workspace packages, install
+# production dependencies, and copy the result onto distroless Node as a non-root user.
+# The same image runs the API (default), the worker (`src/worker.ts`) and migrations
+# (`src/migrate.ts`).
+
+ARG NODE_VERSION=24.13
+
+FROM node:${NODE_VERSION}-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /repo
+
+# Only this service's slice of the workspace (package.json files first, for layer caching).
+FROM base AS prune
+ARG SERVICE
+COPY . .
+RUN pnpm dlx turbo@2.11.13 prune @episodic/${SERVICE} --docker
+
+FROM base AS install
+ARG SERVICE
+COPY --from=prune /repo/out/json/ .
+# The service and its runtime dependencies only. --filter-prod follows dependencies but not
+# devDependencies, so test-only workspace packages (testkit: vitest, testcontainers) stay out.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --prod --filter-prod "@episodic/${SERVICE}..."
+COPY --from=prune /repo/out/full/ .
+RUN rm -rf packages/testkit packages/*/test services/*/test
+
+FROM gcr.io/distroless/nodejs24-debian12:nonroot
+ARG SERVICE
+ARG VERSION=dev
+ARG GIT_SHA=local
+ENV NODE_ENV=production \
+    APP_VERSION=${VERSION} \
+    GIT_SHA=${GIT_SHA} \
+    NODE_OPTIONS=--enable-source-maps
+LABEL org.opencontainers.image.title="episodic-${SERVICE}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_SHA}"
+COPY --from=install --chown=65532:65532 /repo /app
+WORKDIR /app/services/${SERVICE}
+USER 65532:65532
+# Tracing loads first so it can instrument http, pg and ioredis; it is a no-op unless
+# OTEL_EXPORTER_OTLP_ENDPOINT is set.
+ENTRYPOINT ["/nodejs/bin/node", "--import", "@episodic/service-kit/tracing"]
+CMD ["src/main.ts"]

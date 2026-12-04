@@ -1,0 +1,89 @@
+# Cause-based alerts. The SLO alerts (slos.yaml) say users are affected; these say why,
+# or warn about trouble before users notice. Every one has a section in docs/RUNBOOKS.md.
+groups:
+  - name: platform
+    rules:
+      - alert: TargetDown
+        expr: up{job=~"episodic-.*"} == 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }} ({{ $labels.instance }}) has not been scraped for 5 minutes."
+          runbook_url: docs/RUNBOOKS.md#target-down
+
+      - alert: UpstreamFailing
+        expr: |
+          (
+            sum by (target) (rate(upstream_request_duration_seconds_count{status_class=~"5xx|timeout|error"}[5m]))
+            /
+            sum by (target) (rate(upstream_request_duration_seconds_count[5m]))
+          ) > 0.05
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 5% of calls to {{ $labels.target }} are failing or timing out."
+          runbook_url: docs/RUNBOOKS.md#upstream-failing
+
+  - name: events-and-jobs
+    rules:
+      - alert: EventsDeadLettered
+        expr: max by (stream) (event_dlq_size) > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Events from {{ $labels.stream }} were dead-lettered after repeated failures."
+          runbook_url: docs/RUNBOOKS.md#events-dead-lettered
+
+      - alert: EventConsumerLagging
+        expr: max by (stream, consumer) (event_consumer_lag) > 1000
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.consumer }} is more than 1000 events behind on {{ $labels.stream }}."
+          runbook_url: docs/RUNBOOKS.md#event-consumer-lagging
+
+      - alert: OverviewQueueBacklog
+        expr: max(queue_jobs{queue="insight-overviews",state="waiting"}) > 100
+        for: 30m
+        labels: { severity: ticket }
+        annotations:
+          summary: More than 100 AI overview jobs have been waiting for 30 minutes.
+          runbook_url: docs/RUNBOOKS.md#overview-queue-backlog
+
+  - name: ai
+    rules:
+      - alert: AIBudgetExhausted
+        expr: max(ai_budget_remaining_usd) <= 0
+        for: 10m
+        labels: { severity: info }
+        annotations:
+          summary: Today's AI budget is spent; new overviews use the Preview writer until midnight UTC.
+          runbook_url: docs/RUNBOOKS.md#ai-budget-exhausted
+
+      - alert: AIGenerationsFailing
+        expr: |
+          (
+            sum(increase(ai_requests_total{provider="claude",outcome=~"refusal|schema_error|invalid_citations|error"}[1h]))
+            /
+            sum(increase(ai_requests_total{provider="claude",outcome!="budget_skipped"}[1h]))
+          ) > 0.2
+          and
+          sum(increase(ai_requests_total{provider="claude",outcome!="budget_skipped"}[1h])) >= 10
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: More than 20% of Claude overview generations failed in the last hour.
+          runbook_url: docs/RUNBOOKS.md#ai-generations-failing
+
+      - alert: CatalogSourceFailing
+        expr: |
+          (
+            sum(rate(catalog_provider_requests_total{outcome=~"error|rate_limited"}[15m]))
+            /
+            sum(rate(catalog_provider_requests_total[15m]))
+          ) > 0.5
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: Most calls to TVmaze are failing; imports and sync are paused in effect.
+          runbook_url: docs/RUNBOOKS.md#catalog-source-failing

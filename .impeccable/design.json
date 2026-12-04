@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T07:45:12.497Z",
+  "title": "Design System: Episodic",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Whiteboard",
+        "canonical": "light-dark(#f1f4f3, #0e141f)"
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Index card",
+        "canonical": "light-dark(#ffffff, #19212f)"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "light-dark(#1b1d22, #eef2f8)"
+      },
+      "blue": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "light-dark(#1f4fa0, #2f62bd)"
+      },
+      "red": {
+        "role": "accent",
+        "displayName": "Marker red: aired tonight",
+        "canonical": "light-dark(#c0372e, #a93028)"
+      },
+      "yellow": {
+        "role": "accent",
+        "displayName": "Marker yellow: new",
+        "canonical": "#ffe14d"
+      },
+      "rate-5": {
+        "role": "primary",
+        "displayName": "Top rating",
+        "canonical": "light-dark(#173e80, #c6dbff)"
+      },
+      "rate-0": {
+        "role": "neutral",
+        "displayName": "Not rated",
+        "canonical": "light-dark(#eceff4, #253046)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Page title",
+        "purpose": "Show and page names, 76% width."
+      },
+      "title": {
+        "displayName": "Card title",
+        "purpose": "Strips and section headings."
+      },
+      "body": {
+        "displayName": "Reading text",
+        "purpose": "Posts, reviews and overviews, full width."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px light-dark(rgb(23 45 89 / 0.1), rgb(0 0 0 / 0.5))",
+        "purpose": "A card resting on the board."
+      },
+      {
+        "name": "lift",
+        "value": "0 22px 44px -22px light-dark(rgb(23 62 128 / 0.5), rgb(0 0 0 / 0.85)), 0 2px 6px light-dark(rgb(23 62 128 / 0.12), rgb(0 0 0 / 0.5))",
+        "purpose": "The one card taken off the board, and menus."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Hover and state changes, 160–180ms."
+      },
+      {
+        "name": "turn",
+        "value": "220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Turning a face-down card over."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "40rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action in a card.",
+      "html": "<button class=\"ds-btn\">Log it</button>",
+      "css": ".ds-btn{min-height:44px;padding:0 18px;border:0;border-radius:6px;background:#1f4fa0;color:#fff;font:700 16px Archivo,sans-serif}.ds-btn:hover{background:#173e80}"
+    },
+    {
+      "name": "Index card",
+      "kind": "card",
+      "refersTo": "index-card",
+      "description": "An episode: its link, rating and spoiler state.",
+      "html": "<a class=\"ds-card\" href=\"#\"><span>E6 <b>4.3</b></span><em>Fishes</em></a>",
+      "css": ".ds-card{display:block;width:118px;height:120px;border-radius:6px;overflow:hidden;background:#fff;color:#1b1d22;text-decoration:none;font:600 13px Archivo,sans-serif;box-shadow:0 1px 2px rgb(23 45 89/.1)}.ds-card span{display:flex;justify-content:space-between;padding:6px 10px;background:#173e80;color:#fff;font-stretch:70%;font-weight:800;font-size:16px}.ds-card em{display:block;padding:10px;font-style:normal}"
+    },
+    {
+      "name": "Card back",
+      "kind": "card",
+      "refersTo": "card-back",
+      "description": "Face down: past where the reader is.",
+      "html": "<div class=\"ds-back\">Face down</div>",
+      "css": ".ds-back{width:118px;height:120px;border-radius:6px;padding:10px;display:flex;align-items:flex-end;color:#fff;font:600 13px Archivo,sans-serif;background:repeating-linear-gradient(135deg,transparent 0 7px,rgb(255 255 255/.13) 7px 14px),#1f4fa0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Writers' Room Board",
+    "overview": "A season is laid out the way its writers planned it: one index card per episode, pinned in order on a whiteboard. The card is the episode, the link to it, and its spoiler state.",
+    "keyCharacteristics": [
+      "State is a mark first and a colour second",
+      "One cobalt bar, a cool pale ground, white cards",
+      "Archivo: condensed for titles and codes",
+      "One motion: turning a card over"
+    ],
+    "rules": [
+      {
+        "name": "The Number Rule",
+        "body": "A rating colour never appears without its number in the same box.",
+        "section": "colors"
+      },
+      {
+        "name": "The Marker Rule",
+        "body": "Red means tonight and yellow means new.",
+        "section": "colors"
+      },
+      {
+        "name": "The Short Code Rule",
+        "body": "Episodes are written S2E9, always in .code.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Lift Rule",
+        "body": "One lifted card per page.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Show state as fill, outline, hatch or strike first, then colour.",
+      "Hide titles and ratings past the reader’s progress.",
+      "Use native controls."
+    ],
+    "donts": [
+      "Don’t build a wall of posters.",
+      "Don’t put small labels above headings or stripes down one side.",
+      "Don’t use emoji as icons.",
+      "Don’t animate on page load."
+    ]
+  }
+}

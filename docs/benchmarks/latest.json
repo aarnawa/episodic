@@ -1,0 +1,504 @@
+{
+  "environment": {
+    "machine": "Apple M1 Pro",
+    "cores": 8,
+    "memoryGiB": 16,
+    "os": "darwin 25.6.0 arm64",
+    "docker": {
+      "version": "28.4.0",
+      "cpus": 8,
+      "memoryGiB": 7.7
+    },
+    "commit": "uncommitted",
+    "contentHash": "5153b19a62b3",
+    "k6": "grafana/k6:2.4.0"
+  },
+  "limits": [
+    {
+      "name": "catalog",
+      "cpus": 1,
+      "memoryMiB": 320
+    },
+    {
+      "name": "catalog-worker",
+      "cpus": 1,
+      "memoryMiB": 320
+    },
+    {
+      "name": "discussion",
+      "cpus": 1,
+      "memoryMiB": 320
+    },
+    {
+      "name": "gateway",
+      "cpus": 1,
+      "memoryMiB": 384
+    },
+    {
+      "name": "identity",
+      "cpus": 1,
+      "memoryMiB": 320
+    },
+    {
+      "name": "insight",
+      "cpus": 1,
+      "memoryMiB": 320
+    },
+    {
+      "name": "insight-worker",
+      "cpus": 1,
+      "memoryMiB": 320
+    },
+    {
+      "name": "journal",
+      "cpus": 1,
+      "memoryMiB": 320
+    },
+    {
+      "name": "postgres",
+      "cpus": 2,
+      "memoryMiB": 768
+    },
+    {
+      "name": "redis",
+      "cpus": 1,
+      "memoryMiB": 256
+    },
+    {
+      "name": "web",
+      "cpus": 1,
+      "memoryMiB": 512
+    }
+  ],
+  "dataset": {
+    "users": 150,
+    "shows": 3,
+    "episodes": 12,
+    "posts": 1200,
+    "votes": 3977,
+    "logs": 1500
+  },
+  "sections": {
+    "browse": {
+      "at": "2026-12-03T11:02:29.097Z",
+      "passed": true,
+      "hostLoad": 0.37,
+      "client": {
+        "all": {
+          "p50": 5.7,
+          "p95": 13.1,
+          "p99": 49.8,
+          "max": 763,
+          "count": 6932
+        },
+        "home page": {
+          "p50": 6.7,
+          "p95": 15.2,
+          "p99": 52.1,
+          "max": 130,
+          "count": 1001
+        },
+        "show page": {
+          "p50": 6.5,
+          "p95": 15.8,
+          "p99": 59.5,
+          "max": 125.6,
+          "count": 893
+        },
+        "episode page": {
+          "p50": 4.2,
+          "p95": 11,
+          "p99": 43.7,
+          "max": 124.8,
+          "count": 2131
+        },
+        "thread posts": {
+          "p50": 6,
+          "p95": 11.4,
+          "p99": 46.2,
+          "max": 115.9,
+          "count": 2131
+        },
+        "profile page": {
+          "p50": 6.2,
+          "p95": 14.9,
+          "p99": 44.2,
+          "max": 97.9,
+          "count": 516
+        },
+        "search": {
+          "p50": 3,
+          "p95": 9,
+          "p99": 539.3,
+          "max": 763,
+          "count": 260
+        }
+      },
+      "numbers": {
+        "requestsPerSecond": 57.749802140172164,
+        "failedRate": 0,
+        "dropped": 0
+      },
+      "server": {
+        "readP50": 0.006063110722480322,
+        "readP95": 0.014872717588466023,
+        "readUnder300ms": 0.9994075542330314,
+        "available": 1,
+        "degradedParts": 0,
+        "cacheHitRatio": 0.9986208743344231,
+        "dbP95": 0.0009545587133040843,
+        "dbQueries": 76396.83848871451,
+        "gatewayCpu": 0.18656365949072412,
+        "gatewayMemory": 157220864
+      }
+    },
+    "capacity": {
+      "at": "2026-12-03T11:05:43.019Z",
+      "passed": true,
+      "hostLoad": 0.44,
+      "steps": [
+        {
+          "pageViewsPerSecond": 100,
+          "requestsPerSecond": 142.85,
+          "latency": {
+            "p50": 5,
+            "p95": 15.6,
+            "p99": 54.2,
+            "max": 184.4,
+            "count": 2857
+          },
+          "failedRate": 0,
+          "dropped": 0
+        },
+        {
+          "pageViewsPerSecond": 200,
+          "requestsPerSecond": 291.05,
+          "latency": {
+            "p50": 5.7,
+            "p95": 82.3,
+            "p99": 180.4,
+            "max": 327.2,
+            "count": 5821
+          },
+          "failedRate": 0,
+          "dropped": 0
+        },
+        {
+          "pageViewsPerSecond": 300,
+          "requestsPerSecond": 433.95,
+          "latency": {
+            "p50": 278.7,
+            "p95": 559.7,
+            "p99": 688.9,
+            "max": 925,
+            "count": 8679
+          },
+          "failedRate": 0,
+          "dropped": 0
+        },
+        {
+          "pageViewsPerSecond": 400,
+          "requestsPerSecond": 501.9,
+          "latency": {
+            "p50": 848.8,
+            "p95": 12160.5,
+            "p99": 17271.6,
+            "max": 18791.3,
+            "count": 10038
+          },
+          "failedRate": 0,
+          "dropped": 1133
+        },
+        {
+          "pageViewsPerSecond": 500,
+          "requestsPerSecond": 481.45,
+          "latency": {
+            "p50": 1309.8,
+            "p95": 15655,
+            "p99": 18856.6,
+            "max": 19373.4,
+            "count": 9629
+          },
+          "failedRate": 0,
+          "dropped": 2945
+        },
+        {
+          "pageViewsPerSecond": 600,
+          "requestsPerSecond": 278.2,
+          "latency": {
+            "p50": 5716.3,
+            "p95": 10760.9,
+            "p99": 13571.9,
+            "max": 17033.6,
+            "count": 5564
+          },
+          "failedRate": 0.28989935298346514,
+          "dropped": 6273
+        },
+        {
+          "pageViewsPerSecond": 800,
+          "requestsPerSecond": 189.6,
+          "latency": {
+            "p50": 5115.7,
+            "p95": 23038.2,
+            "p99": 23819,
+            "max": 24030.6,
+            "count": 3792
+          },
+          "failedRate": 0.07990506329113924,
+          "dropped": 11412
+        }
+      ],
+      "server": {
+        "gatewayPeakCpu": 1.103838716128387,
+        "gatewayMemory": 386752512
+      }
+    },
+    "spike": {
+      "at": "2026-12-03T11:08:20.410Z",
+      "passed": true,
+      "hostLoad": 0.59,
+      "client": {
+        "before": {
+          "p50": 5.6,
+          "p95": 19.3,
+          "p99": 72.7,
+          "max": 245.1,
+          "count": 1741
+        },
+        "peak": {
+          "p50": 5.6,
+          "p95": 111.5,
+          "p99": 199.4,
+          "max": 323,
+          "count": 11566
+        },
+        "after": {
+          "p50": 5.4,
+          "p95": 9.6,
+          "p99": 28.1,
+          "max": 119.1,
+          "count": 1750
+        }
+      },
+      "numbers": {
+        "failedRate": 0,
+        "peakFailedRate": 0,
+        "dropped": 0
+      },
+      "server": {
+        "available": 1,
+        "degradedParts": 0,
+        "gatewayCpu": 0.38008009007540794,
+        "gatewayMemory": 381583360
+      }
+    },
+    "live": {
+      "at": "2026-12-03T11:10:26.426Z",
+      "passed": true,
+      "hostLoad": 0.53,
+      "client": {
+        "create post": {
+          "p50": 15.9,
+          "p95": 23.8,
+          "p99": 41.3,
+          "max": 193.2,
+          "count": 301
+        },
+        "vote": {
+          "p50": 8.2,
+          "p95": 16,
+          "p99": 33.6,
+          "max": 186,
+          "count": 901
+        }
+      },
+      "numbers": {
+        "failedRate": 0
+      },
+      "streams": {
+        "listeners": 200,
+        "dropped": 0,
+        "received": 12040,
+        "p50": 2,
+        "p95": 5,
+        "p99": 10,
+        "max": 98,
+        "underOneSecond": 1
+      },
+      "server": {
+        "sseP95": 0.009548946940251287,
+        "sseUnder1s": 1,
+        "sseMessages": 11700.093333333334,
+        "eventLagP95": 0.009875206897595554,
+        "eventFailures": 0
+      }
+    },
+    "cache": {
+      "at": "2026-12-03T11:50:27.910Z",
+      "passed": true,
+      "hostLoad": 1.47,
+      "arms": [
+        {
+          "arm": "on",
+          "latency": {
+            "p50": 7,
+            "p95": 12.9,
+            "p99": 33.5,
+            "max": 91.5,
+            "count": 1801
+          },
+          "requests": 1801,
+          "server": {
+            "cacheHitRatio": 1,
+            "catalogDbQueries": 20.158790472571646,
+            "catalogDbSeconds": 0.009332915225073828,
+            "catalogCpu": 0.07406859588424733
+          }
+        },
+        {
+          "arm": "off",
+          "latency": {
+            "p50": 8.2,
+            "p95": 16.2,
+            "p99": 80.6,
+            "max": 201,
+            "count": 1801
+          },
+          "requests": 1801,
+          "server": {
+            "cacheHitRatio": null,
+            "catalogDbQueries": 26241.600000000002,
+            "catalogDbSeconds": 8.675707509279752,
+            "catalogCpu": 0.16427718000000002
+          }
+        },
+        {
+          "arm": "off",
+          "latency": {
+            "p50": 8,
+            "p95": 14.3,
+            "p99": 35.4,
+            "max": 81.9,
+            "count": 1801
+          },
+          "requests": 1801,
+          "server": {
+            "cacheHitRatio": null,
+            "catalogDbQueries": 26241.600000000002,
+            "catalogDbSeconds": 7.3978814503998676,
+            "catalogCpu": 0.15014376000000007
+          }
+        },
+        {
+          "arm": "on",
+          "latency": {
+            "p50": 6.8,
+            "p95": 13.6,
+            "p99": 50.6,
+            "max": 226.6,
+            "count": 1801
+          },
+          "requests": 1801,
+          "server": {
+            "cacheHitRatio": 0.9966751108296391,
+            "catalogDbQueries": 89.59820803583926,
+            "catalogDbSeconds": 0.33448966316673695,
+            "catalogCpu": 0.09013319733605323
+          }
+        }
+      ]
+    },
+    "aggregation": {
+      "at": "2026-12-03T11:54:41.273Z",
+      "passed": true,
+      "hostLoad": 0.54,
+      "arms": [
+        {
+          "arm": "one_call",
+          "rttMs": 0,
+          "latency": {
+            "p50": 12,
+            "p95": 18,
+            "p99": 24,
+            "max": 64,
+            "count": 401
+          },
+          "bytes": 5362,
+          "callsPerPage": 1
+        },
+        {
+          "arm": "separate",
+          "rttMs": 0,
+          "latency": {
+            "p50": 9,
+            "p95": 14,
+            "p99": 23,
+            "max": 25,
+            "count": 401
+          },
+          "bytes": 5242,
+          "callsPerPage": 6
+        },
+        {
+          "arm": "one_call",
+          "rttMs": 50,
+          "latency": {
+            "p50": 65,
+            "p95": 73,
+            "p99": 83,
+            "max": 102,
+            "count": 401
+          },
+          "bytes": 5403,
+          "callsPerPage": 1
+        },
+        {
+          "arm": "separate",
+          "rttMs": 50,
+          "latency": {
+            "p50": 113,
+            "p95": 121,
+            "p99": 129,
+            "max": 169,
+            "count": 400
+          },
+          "bytes": 5273,
+          "callsPerPage": 6
+        }
+      ]
+    },
+    "pages": {
+      "at": "2026-12-03T11:55:57.944Z",
+      "passed": true,
+      "hostLoad": 0.25,
+      "client": {
+        "home": {
+          "p50": 21.6,
+          "p95": 32,
+          "p99": 98.1,
+          "max": 263.2,
+          "count": 84
+        },
+        "show": {
+          "p50": 15.2,
+          "p95": 22.1,
+          "p99": 86.2,
+          "max": 449.5,
+          "count": 88
+        },
+        "episode": {
+          "p50": 15.5,
+          "p95": 23.4,
+          "p99": 29.8,
+          "max": 630.2,
+          "count": 128
+        }
+      },
+      "numbers": {
+        "requestsPerSecond": 4.999794317461409,
+        "failedRate": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "@episodic/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env --import @episodic/service-kit/tracing src/main.ts",
+    "start": "node --import @episodic/service-kit/tracing src/main.ts",
+    "openapi": "node ../../scripts/write-openapi.ts gateway",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@episodic/contracts": "workspace:*",
+    "@episodic/events": "workspace:*",
+    "@episodic/service-kit": "workspace:*",
+    "@fastify/cookie": "^11.1.5",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@episodic/testkit": "workspace:*"
+  }
+}

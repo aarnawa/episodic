@@ -1,0 +1,376 @@
+# Every metric Episodic exposes: the source of truth for code, alerts, dashboards and docs.
+#
+# Checked three ways (see docs/METRICS.md):
+#   1. `pnpm metrics:check` (scripts/check-metrics-catalog.ts)
+#      - drift: each metric defined in code is listed here with the same type and label
+#        names, and each entry here is defined in code;
+#      - references: every PromQL expression in rules/ and dashboards/ only uses metrics
+#        listed here, their histogram series, recording rules, or `external` metrics.
+#   2. Metric contract tests (services/gateway/test): after a real workload, every label
+#      value actually exported is allowed by its spec below, so cardinality stays bounded.
+#   3. promtool rule tests (deploy/monitoring/tests): alerts fire on synthetic series.
+#
+# Label specs: `values` (closed set), `pattern` (regex the value must match) with an
+# optional `exclude` (regex it must not match), or `from: event_types` (the event
+# types in packages/contracts, plus "unknown").
+version: 1
+
+default_labels:
+  service:
+    note: Set per process by initMetrics.
+    values: [identity, catalog, catalog-worker, journal, discussion, insight, insight-worker, gateway]
+
+# prom-client's process and Node.js runtime metrics (collectDefaultMetrics).
+default_metric_prefixes: [process_, nodejs_]
+
+# Metrics from outside our code that rules and dashboards may use.
+external:
+  - up
+  - ALERTS
+  - kube_deployment_status_replicas_available
+  - kube_deployment_spec_replicas
+  - kube_horizontalpodautoscaler_status_current_replicas
+  - kube_pod_container_status_restarts_total
+  - container_cpu_usage_seconds_total
+  - container_memory_working_set_bytes
+
+shared:
+  route_template: &route_template
+    pattern: '^(unmatched|/[A-Za-z0-9/:_.\-]*)$'
+    exclude: '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-|/[0-9]+(/|$)'
+    note: Route template such as /v1/pages/episode/:show/:season/:number, never a raw URL.
+  method: &method
+    values: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
+  status_class: &status_class
+    values: [1xx, 2xx, 3xx, 4xx, 5xx]
+  service_target: &service_target
+    values: [identity, catalog, journal, discussion, insight]
+  stream: &stream
+    values: ['ev:identity', 'ev:catalog', 'ev:journal', 'ev:discussion', 'ev:insight']
+  consumer: &consumer
+    values: [catalog, journal, discussion, insight]
+  queue: &queue
+    values: [catalog-sync, insight-overviews]
+  overview_scope: &overview_scope
+    values: [episode, season, show]
+  ai_provider: &ai_provider
+    values: [claude, preview]
+  rum_route: &rum_route
+    values: ['/', '/shows', '/shows/[show]', '/shows/[show]/[season]/[episode]', '/u/[handle]', '/search', '/signin', '/signup', '/diary', other]
+  live_kind: &live_kind
+    values: [post.created, post.voted, overview.updated]
+
+metrics:
+  # ---------------- HTTP and dependencies (service-kit, every service) ----------------
+  - name: http_server_request_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: service-kit
+    meaning: Time to serve an HTTP request, by route template. Ops endpoints (/metrics, /livez, /readyz) are not recorded.
+    slos: [gateway-read-latency]
+    labels: { route: *route_template, method: *method, status_class: *status_class }
+
+  - name: http_server_requests_total
+    type: counter
+    owner: service-kit
+    meaning: HTTP requests served, by route template and status class.
+    slos: [gateway-availability]
+    labels: { route: *route_template, method: *method, status_class: *status_class }
+
+  - name: upstream_request_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: service-kit
+    meaning: Calls from one service to another (mostly gateway to services), including retries; timeout and error mean no response.
+    labels:
+      target: *service_target
+      route: *route_template
+      method: *method
+      status_class: { values: [1xx, 2xx, 3xx, 4xx, 5xx, timeout, error] }
+
+  - name: db_query_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: service-kit
+    meaning: Postgres statement time, by statement kind.
+    labels:
+      operation: { values: [select, insert, update, delete, with, other] }
+
+  - name: redis_command_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: service-kit
+    meaning: Redis command time, by command (blocking reads and pub/sub connections are not timed).
+    labels:
+      command: { pattern: '^[a-z]{2,20}$', note: 'Redis command names, a fixed set.' }
+
+  - name: cache_requests_total
+    type: counter
+    owner: service-kit
+    meaning: Read-through cache lookups. bypass = cache switched off (CACHE_ENABLED=false) for A/B benchmarks.
+    labels:
+      cache: { values: [catalog-slug, catalog-show, catalog-episodes, catalog-episode, catalog-list, catalog-recent, catalog-remote-search] }
+      result: { values: [hit, miss, bypass] }
+
+  - name: episodic_build_info
+    type: gauge
+    owner: service-kit
+    meaning: Always 1; labels say which build is running.
+    labels:
+      version: { pattern: '^[0-9A-Za-z.+_-]{1,40}$' }
+      commit: { pattern: '^([0-9a-f]{7,40}|local)$' }
+
+  # ---------------- Events and jobs ----------------
+  - name: events_published_total
+    type: counter
+    owner: events
+    meaning: Events written to Redis Streams, by stream and type.
+    labels: { stream: *stream, type: { from: event_types } }
+
+  - name: events_consumed_total
+    type: counter
+    owner: events
+    meaning: Event deliveries handled by a consumer group. duplicate = already processed (idempotency); dead_lettered = moved to dlq:<stream> after retries.
+    labels:
+      stream: *stream
+      type: { from: event_types }
+      consumer: *consumer
+      outcome: { values: [ok, ignored, duplicate, invalid, error, dead_lettered] }
+
+  - name: event_processing_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: events
+    meaning: Handler run time for one event.
+    labels: { type: { from: event_types }, consumer: *consumer }
+
+  - name: event_delivery_lag_seconds
+    type: histogram
+    unit: seconds
+    owner: events
+    meaning: Time from an event's occurredAt to its handler finishing (end-to-end event latency).
+    labels: { type: { from: event_types }, consumer: *consumer }
+
+  - name: event_consumer_lag
+    type: gauge
+    owner: events
+    meaning: Entries in a stream not yet delivered to a consumer group.
+    labels: { stream: *stream, consumer: *consumer }
+
+  - name: event_consumer_pending
+    type: gauge
+    owner: events
+    meaning: Entries delivered to a consumer group but not yet acknowledged.
+    labels: { stream: *stream, consumer: *consumer }
+
+  - name: event_dlq_size
+    type: gauge
+    owner: events
+    meaning: Entries in a stream's dead-letter stream (dlq:<stream>). Should be zero.
+    labels: { stream: *stream }
+
+  - name: job_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: service-kit
+    meaning: BullMQ job run time, by queue, job name and outcome.
+    labels:
+      queue: *queue
+      name: { values: [sync-updates, refresh-show, overview] }
+      outcome: { values: [ok, error] }
+
+  - name: queue_jobs
+    type: gauge
+    owner: service-kit
+    meaning: Jobs in a BullMQ queue by state; insight-overviews waiting drives KEDA scaling of insight-worker.
+    labels:
+      queue: *queue
+      state: { values: [waiting, active, delayed, failed] }
+
+  # ---------------- Gateway, live updates and the browser ----------------
+  - name: sse_connections_active
+    type: gauge
+    owner: gateway
+    meaning: Open live-update (SSE) connections on this pod.
+
+  - name: sse_delivery_lag_seconds
+    type: histogram
+    unit: seconds
+    owner: gateway
+    meaning: Time from an event's occurredAt to its write on an SSE connection.
+    slos: [live-delivery]
+    labels: { kind: *live_kind }
+
+  - name: sse_messages_total
+    type: counter
+    owner: gateway
+    meaning: Messages written to SSE connections, by kind.
+    labels: { kind: *live_kind }
+
+  - name: gateway_rate_limited_total
+    type: counter
+    owner: gateway
+    meaning: Requests refused by a rate limit, by bucket.
+    labels:
+      bucket: { values: [auth, post, thread, vote, log, import, report, rum] }
+
+  - name: gateway_sessions_created_total
+    type: counter
+    owner: gateway
+    meaning: Sign-ins, by how they happened.
+    labels:
+      via: { values: [register, login] }
+
+  - name: gateway_page_degraded_total
+    type: counter
+    owner: gateway
+    meaning: Page parts left out because a service failed or was too slow; the rest of the page still rendered.
+    labels:
+      page: { values: [home, show, episode, user] }
+      part: { values: [identity, catalog, journal, discussion, insight] }
+
+  - name: spoiler_shield_locks_total
+    type: counter
+    owner: gateway
+    meaning: Episode pages and show overviews served behind the spoiler shield.
+    labels:
+      target: { values: [episode, show_overview] }
+
+  - name: rum_web_vital_seconds
+    type: histogram
+    unit: seconds
+    owner: gateway
+    meaning: Web vitals reported by real browsers, by page template. LCP and INP back the web-vitals SLO.
+    slos: [web-vitals-lcp, web-vitals-inp]
+    labels:
+      metric: { values: [LCP, INP, FCP, TTFB] }
+      route: *rum_route
+
+  - name: rum_cls
+    type: histogram
+    owner: gateway
+    meaning: Cumulative Layout Shift reported by real browsers, by page template (unitless).
+    labels: { route: *rum_route }
+
+  # ---------------- Product ----------------
+  - name: identity_registrations_total
+    type: counter
+    owner: identity
+    meaning: Accounts created.
+
+  - name: identity_credential_checks_total
+    type: counter
+    owner: identity
+    meaning: Password checks, by outcome.
+    labels:
+      outcome: { values: [ok, wrong_password, unknown_email] }
+
+  - name: catalog_provider_requests_total
+    type: counter
+    owner: catalog
+    meaning: Calls to the catalog source (TVmaze), by endpoint and outcome.
+    labels:
+      endpoint: { values: [search, show, images, updates] }
+      outcome: { values: [ok, not_found, rate_limited, error] }
+
+  - name: catalog_provider_request_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: catalog
+    meaning: Catalog source (TVmaze) response time, by endpoint.
+    labels:
+      endpoint: { values: [search, show, images, updates] }
+
+  - name: catalog_imports_total
+    type: counter
+    owner: catalog
+    meaning: Shows imported or refreshed from the catalog source, by trigger.
+    labels:
+      kind: { values: [created, refreshed] }
+      trigger: { values: [user, sync, seed] }
+
+  - name: journal_logs_total
+    type: counter
+    owner: journal
+    meaning: Episodes logged.
+    labels:
+      kind: { values: [watch, rewatch] }
+
+  - name: journal_reviews_total
+    type: counter
+    owner: journal
+    meaning: Logs that include a written review.
+
+  - name: discussion_posts_total
+    type: counter
+    owner: discussion
+    meaning: Posts written, by thread scope.
+    labels: { scope: { values: [show, season, episode] } }
+
+  - name: discussion_votes_total
+    type: counter
+    owner: discussion
+    meaning: Votes cast, changed or cleared.
+    labels: { value: { values: [up, down, clear] } }
+
+  - name: discussion_reports_total
+    type: counter
+    owner: discussion
+    meaning: Posts reported, by reason.
+    labels: { reason: { values: [spoiler, abuse, spam, other] } }
+
+  # ---------------- AI overviews (insight) ----------------
+  - name: ai_requests_total
+    type: counter
+    owner: insight
+    meaning: Overview generations by provider and outcome. fallback = Claude answered via the server-side refusal fallback; invalid_citations = rejected for citing posts outside the input.
+    labels:
+      provider: *ai_provider
+      outcome: { values: [success, fallback, refusal, schema_error, invalid_citations, budget_skipped, error] }
+
+  - name: ai_generation_duration_seconds
+    type: histogram
+    unit: seconds
+    owner: insight
+    meaning: Time for one overview generation.
+    labels: { provider: *ai_provider }
+
+  - name: ai_tokens_total
+    type: counter
+    owner: insight
+    meaning: Model tokens by direction; cache_read is the cached system prompt.
+    labels:
+      direction: { values: [input, output, cache_read, cache_write] }
+
+  - name: ai_cost_usd_total
+    type: counter
+    unit: usd
+    owner: insight
+    meaning: Model spend in US dollars, from token usage and list prices.
+
+  - name: ai_citation_validity
+    type: histogram
+    unit: ratio
+    owner: insight
+    meaning: Share of an overview's citations that point at posts in its input and spoiler scope (below 0.95 is rejected).
+    labels: { provider: *ai_provider }
+
+  - name: ai_budget_remaining_usd
+    type: gauge
+    unit: usd
+    owner: insight
+    meaning: Daily AI budget left today.
+
+  - name: overviews_served_total
+    type: counter
+    owner: insight
+    meaning: Overviews served to readers, by freshness (stale = an update is due and has not landed within 15 minutes).
+    slos: [overview-freshness]
+    labels: { scope: *overview_scope, freshness: { values: [fresh, stale] } }
+
+  - name: overview_age_seconds
+    type: histogram
+    unit: seconds
+    owner: insight
+    meaning: Age of overviews when served.
+    labels: { scope: *overview_scope }
